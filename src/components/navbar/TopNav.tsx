@@ -29,7 +29,7 @@ export default function TopNav() {
         brand: [""],
       }}
     >
-      <NavbarBrand as={Link} href="/">
+      <NavbarBrand as={Link} href="/report">
         <Image
           src="/logo.png"
           alt="Ace Project Services"
