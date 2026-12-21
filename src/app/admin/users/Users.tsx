@@ -152,8 +152,8 @@ export default function UsersPage({ companies, unlinkedUsers }: Props) {
 
         {/* Clerk sign-ups not yet linked to an app record */}
         {unlinkedUsers.length > 0 && (
-          <Card className="border border-warning-200 bg-warning-50">
-            <CardHeader className="flex items-center gap-3">
+          <Card className="shrink-0 border border-warning-200 bg-warning-50">
+            <CardHeader className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span className="text-lg font-semibold text-warning-700">
                 Unassigned sign-ups
               </span>
