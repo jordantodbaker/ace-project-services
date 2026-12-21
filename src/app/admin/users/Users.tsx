@@ -101,11 +101,10 @@ export default function UsersPage({ companies, unlinkedUsers }: Props) {
         : await saveUser(selectedUser as unknown as RegisterSchema);
 
       if (result.status === "error") {
-        toast.error(
-          isInvite
-            ? "Could not send invitation."
-            : "Could not save user. Did you pick a company?"
-        );
+        const fallback = isInvite
+          ? "Could not send invitation."
+          : "Could not save user. Did you pick a company?";
+        toast.error(typeof result.error === "string" ? result.error : fallback);
       } else {
         toast.success(isInvite ? "Invitation sent." : "User saved.");
         router.refresh();
@@ -225,6 +224,11 @@ export default function UsersPage({ companies, unlinkedUsers }: Props) {
                       className="justify-start sm:flex-1"
                     />
                     <div className="flex items-center gap-2">
+                      {!user.clerkId && (
+                        <Chip size="sm" variant="dot" color="warning">
+                          Pending
+                        </Chip>
+                      )}
                       <RoleChip role={user.securityRole} />
                       <Button
                         size="sm"

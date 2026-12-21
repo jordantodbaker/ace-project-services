@@ -23,33 +23,23 @@ export async function getCurrentUserProvisioned(): Promise<User | null> {
 
   const clerk = await clerkClient();
   const clerkUser = await clerk.users.getUser(userId);
-  const meta = clerkUser.publicMetadata as {
-    companyId?: number;
-    securityRole?: SecurityRole;
-    name?: string;
-  };
-
-  if (!meta?.companyId) return null;
-
   const email =
     clerkUser.primaryEmailAddress?.emailAddress ??
     clerkUser.emailAddresses[0]?.emailAddress;
   if (!email) return null;
 
-  const name =
-    meta.name ||
-    [clerkUser.firstName, clerkUser.lastName].filter(Boolean).join(" ") ||
-    email;
+  // Attach this Clerk identity to the app record that was created (with its
+  // company/role) when the user was invited. Matching by email is deterministic
+  // — it doesn't depend on Clerk propagating invitation metadata to the user.
+  const pending = await prisma.user.findUnique({ where: { email } });
+  if (pending && !pending.clerkId) {
+    return prisma.user.update({
+      where: { id: pending.id },
+      data: { clerkId: userId },
+    });
+  }
 
-  return prisma.user.create({
-    data: {
-      name,
-      email,
-      clerkId: userId,
-      companyId: meta.companyId,
-      securityRole: meta.securityRole ?? SecurityRole.USER,
-    },
-  });
+  return null;
 }
 
 /**
@@ -80,10 +70,17 @@ export async function inviteUser({
 }): Promise<ActionResult<string>> {
   try {
     const clerk = await clerkClient();
+    // Sends the email; throws if the address is already a Clerk user or invite.
     await clerk.invitations.createInvitation({
       emailAddress: email,
       redirectUrl: `${process.env.BASE_URL}/sign-up`,
-      publicMetadata: { name, companyId, securityRole },
+    });
+    // Pre-create the (unlinked) app record so first login just attaches the
+    // Clerk id by email — deterministic, unlike relying on invitation metadata.
+    await prisma.user.upsert({
+      where: { email },
+      update: { name, companyId, securityRole },
+      create: { name, email, companyId, securityRole },
     });
     return { status: "success", data: "Invitation sent" };
   } catch (error) {

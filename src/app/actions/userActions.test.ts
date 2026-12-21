@@ -20,6 +20,7 @@ const {
       findMany: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      upsert: vi.fn(),
       delete: vi.fn(),
     },
   },
@@ -74,46 +75,51 @@ describe("getCurrentUserProvisioned", () => {
       securityRole: "USER",
     });
     expect(mockUsers.getUser).not.toHaveBeenCalled();
-    expect(mockPrisma.user.create).not.toHaveBeenCalled();
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
   });
 
-  it("provisions a row from invitation metadata on first login", async () => {
+  it("attaches the Clerk id to the invited row (matched by email) on first login", async () => {
     mockGetCurrentUser.mockResolvedValue(null);
     mockClerkAuth.mockResolvedValue({ userId: "user_inv" });
     mockUsers.getUser.mockResolvedValue({
-      publicMetadata: { companyId: 21, securityRole: "ADMIN", name: "Invitee" },
       primaryEmailAddress: { emailAddress: "invitee@example.com" },
       emailAddresses: [{ emailAddress: "invitee@example.com" }],
     });
-    mockPrisma.user.create.mockResolvedValue({ id: 9 });
+    mockPrisma.user.findUnique.mockResolvedValue({ id: 9, clerkId: null });
+    mockPrisma.user.update.mockResolvedValue({ id: 9, clerkId: "user_inv" });
 
-    await getCurrentUserProvisioned();
+    const res = await getCurrentUserProvisioned();
 
-    expect(mockPrisma.user.create).toHaveBeenCalledWith(
+    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith({
+      where: { email: "invitee@example.com" },
+    });
+    expect(mockPrisma.user.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({
-          clerkId: "user_inv",
-          companyId: 21,
-          securityRole: "ADMIN",
-          name: "Invitee",
-        }),
+        where: { id: 9 },
+        data: { clerkId: "user_inv" },
       })
     );
+    expect(res).toEqual({ id: 9, clerkId: "user_inv" });
   });
 
-  it("returns null (no provisioning) when there is no invitation metadata", async () => {
+  it("returns null when there is no invited row for the email", async () => {
     mockGetCurrentUser.mockResolvedValue(null);
     mockClerkAuth.mockResolvedValue({ userId: "user_x" });
-    mockUsers.getUser.mockResolvedValue({ publicMetadata: {} });
+    mockUsers.getUser.mockResolvedValue({
+      primaryEmailAddress: { emailAddress: "orphan@example.com" },
+      emailAddresses: [{ emailAddress: "orphan@example.com" }],
+    });
+    mockPrisma.user.findUnique.mockResolvedValue(null);
 
     expect(await getCurrentUserProvisioned()).toBeNull();
-    expect(mockPrisma.user.create).not.toHaveBeenCalled();
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
   });
 });
 
 describe("inviteUser", () => {
-  it("creates a Clerk invitation carrying the company/role metadata", async () => {
+  it("sends a Clerk invitation and pre-creates the (unlinked) app record", async () => {
     mockInvitations.createInvitation.mockResolvedValue({ id: "inv_1" });
+    mockPrisma.user.upsert.mockResolvedValue({ id: 9 });
 
     const res = await inviteUser({
       email: "new@example.com",
@@ -124,16 +130,19 @@ describe("inviteUser", () => {
 
     expect(res.status).toBe("success");
     expect(mockInvitations.createInvitation).toHaveBeenCalledWith(
+      expect.objectContaining({ emailAddress: "new@example.com" })
+    );
+    expect(mockPrisma.user.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        emailAddress: "new@example.com",
-        publicMetadata: expect.objectContaining({
+        where: { email: "new@example.com" },
+        create: expect.objectContaining({
+          email: "new@example.com",
+          name: "New Person",
           companyId: 21,
           securityRole: "USER",
-          name: "New Person",
         }),
       })
     );
-    expect(mockPrisma.user.create).not.toHaveBeenCalled();
   });
 
   it("returns an error when the invitation fails (e.g. already invited)", async () => {
