@@ -16,7 +16,7 @@ describe("ReportView", () => {
     expect(screen.queryByTitle(/power bi report/i)).not.toBeInTheDocument();
   });
 
-  it("renders a single report without a switcher", () => {
+  it("shows the company and the current report even when there is only one", () => {
     render(
       <ReportView
         reports={[reports[0]]}
@@ -27,7 +27,30 @@ describe("ReportView", () => {
 
     const iframe = screen.getByTitle("Grand Sierra Overview Power BI Report");
     expect(iframe).toHaveAttribute("src", reports[0].url);
-    expect(screen.queryByRole("navigation")).not.toBeInTheDocument();
+    expect(screen.getByText("Grand Sierra")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
+  });
+
+  it("explains when the selected project has no report yet", () => {
+    render(
+      <ReportView
+        reports={[...reports, { key: "9", label: "South Yard", url: null }]}
+        selectedKey="9"
+        companyName="Haskell"
+      />
+    );
+
+    expect(
+      screen.getByText(/report for south yard hasn't been set up yet/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByTitle(/power bi report/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "South Yard" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
   });
 
   it("shows the selected project's report and links to the others", () => {

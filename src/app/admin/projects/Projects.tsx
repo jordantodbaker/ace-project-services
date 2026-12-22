@@ -90,8 +90,18 @@ export default function Projects({ projects, companies }: Props) {
 
   const onSave = async (onClose: () => void) => {
     setIsSaving(true);
-    const result = await saveProject(draft);
-    setIsSaving(false);
+    let result: Awaited<ReturnType<typeof saveProject>>;
+    try {
+      result = await saveProject(draft);
+    } catch (error) {
+      // The request itself failed (connection dropped, server restarted).
+      // Without this the button spins forever and nothing is shown.
+      console.error(error);
+      toast.error("Could not reach the server. Please try again.");
+      return;
+    } finally {
+      setIsSaving(false);
+    }
 
     if (result.status === "error") {
       toast.error(
@@ -107,7 +117,14 @@ export default function Projects({ projects, companies }: Props) {
   };
 
   const onDelete = async () => {
-    const result = await deleteProject(draft.id);
+    let result: Awaited<ReturnType<typeof deleteProject>>;
+    try {
+      result = await deleteProject(draft.id);
+    } catch (error) {
+      console.error(error);
+      toast.error("Could not reach the server. Please try again.");
+      return;
+    }
     if (result.status === "error") {
       toast.error(
         typeof result.error === "string"

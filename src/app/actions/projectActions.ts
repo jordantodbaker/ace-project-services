@@ -83,9 +83,14 @@ export async function saveProject({
     return { status: "success", data: "Project saved" };
   } catch (error) {
     console.error(error);
+    // P2002 is Prisma's unique-constraint violation: only then is the code
+    // really taken. Anything else is a different failure; don't blame the code.
+    const isDuplicateCode = (error as { code?: string })?.code === "P2002";
     return {
       status: "error",
-      error: "Could not save project. Is the project code already in use?",
+      error: isDuplicateCode
+        ? `Project code "${trimmedCode}" is already in use.`
+        : "Could not save project. Please try again.",
     };
   }
 }

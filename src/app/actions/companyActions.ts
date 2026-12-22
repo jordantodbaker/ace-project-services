@@ -33,17 +33,15 @@ export async function getCompany() {
       })
     : null;
 
-  return [company].filter((c) => !!c)[0];
+  return company ?? undefined;
 }
 
 export async function getCompaniesWithUsers() {
   if (!(await isAdmin())) return [];
 
-  const companies = await prisma.companyAccount.findMany({
+  return prisma.companyAccount.findMany({
     include: { users: true },
   });
-
-  return companies.filter((c) => !!c);
 }
 
 export async function saveCompany(company: CompanyAccount, projects: Project[]) {

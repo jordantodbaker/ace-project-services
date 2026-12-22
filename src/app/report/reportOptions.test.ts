@@ -11,17 +11,23 @@ const company = {
 };
 
 describe("buildReportOptions", () => {
-  it("lists the overview first, then projects with reports by name", () => {
+  it("lists the overview first, then every project by name", () => {
     expect(buildReportOptions(company).map((o) => o.label)).toEqual([
       "Overview",
+      "No Report Yet",
       "North Tower",
       "South Yard",
     ]);
   });
 
+  it("keeps projects without a report, with no url", () => {
+    const option = buildReportOptions(company).find((o) => o.key === "3");
+    expect(option?.url).toBeNull();
+  });
+
   it("omits the overview when the company has no report of its own", () => {
     const options = buildReportOptions({ ...company, powerBiUrl: null });
-    expect(options.map((o) => o.key)).toEqual(["1", "2"]);
+    expect(options.map((o) => o.key)).toEqual(["3", "1", "2"]);
   });
 
   it("returns nothing for a missing company", () => {
@@ -41,7 +47,24 @@ describe("selectReport", () => {
     expect(selectReport(options, undefined)?.key).toBe("overview");
   });
 
-  it("returns null when there are no reports", () => {
+  it("defaults to the first option that has a report", () => {
+    const noOverview = buildReportOptions({ ...company, powerBiUrl: null });
+    expect(selectReport(noOverview, undefined)?.key).toBe("1");
+  });
+
+  it("still selects a project without a report when asked", () => {
+    expect(selectReport(options, "3")?.url).toBeNull();
+  });
+
+  it("falls back to a reportless project when nothing has a report", () => {
+    const none = buildReportOptions({
+      powerBiUrl: null,
+      projects: [{ id: 3, name: "No Report Yet", powerBiUrl: null }],
+    });
+    expect(selectReport(none, undefined)?.key).toBe("3");
+  });
+
+  it("returns null when there are no options", () => {
     expect(selectReport([], "1")).toBeNull();
   });
 });

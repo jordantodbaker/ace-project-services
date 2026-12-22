@@ -118,10 +118,22 @@ describe("saveProject", () => {
     });
   });
 
-  it("returns an error when the save fails (e.g. duplicate code)", async () => {
+  it("says the code is in use only for a unique-constraint error", async () => {
     mockGetCurrentUser.mockResolvedValue(admin);
-    mockPrisma.project.create.mockRejectedValue(new Error("unique"));
-    expect((await saveProject(input)).status).toBe("error");
+    mockPrisma.project.create.mockRejectedValue(
+      Object.assign(new Error("Unique constraint failed"), { code: "P2002" })
+    );
+    const result = await saveProject(input);
+    expect(result.status).toBe("error");
+    expect(result.status === "error" && result.error).toMatch(/already in use/);
+  });
+
+  it("does not blame the code for other save failures", async () => {
+    mockGetCurrentUser.mockResolvedValue(admin);
+    mockPrisma.project.create.mockRejectedValue(new Error("Unknown argument"));
+    const result = await saveProject(input);
+    expect(result.status).toBe("error");
+    expect(result.status === "error" && result.error).not.toMatch(/in use/);
   });
 });
 
