@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import Providers from "../components/Providers";
 import "./globals.css";
-import { getCurrentUser } from "@/auth";
 
 const description =
   "Consistent data, powerful Power BI analytics, and secure cloud access for your projects.";
@@ -28,18 +27,16 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function RootLayout({
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const user = await getCurrentUser();
-
   return (
     <ClerkProvider appearance={{ variables: { colorPrimary: "#0d4788" } }}>
       <html lang="en">
         <body>
-          <Providers user={user}>
+          <Providers>
             <main className="vertical-center">{children}</main>
           </Providers>
         </body>

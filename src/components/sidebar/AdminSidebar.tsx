@@ -8,6 +8,7 @@ import {
 import {
   IconUser,
   IconLayoutGrid,
+  IconBuildingSkyscraper,
 } from "@tabler/icons-react";
 
 export function AdminSidebar() {
@@ -25,6 +26,13 @@ export function AdminSidebar() {
       href: "/admin/companies",
       icon: (
         <IconLayoutGrid className="h-5 w-5 shrink-0 text-neutral-700 dark:text-neutral-200" />
+      ),
+    },
+    {
+      label: "Projects",
+      href: "/admin/projects",
+      icon: (
+        <IconBuildingSkyscraper className="h-5 w-5 shrink-0 text-neutral-700 dark:text-neutral-200" />
       ),
     },
   ];

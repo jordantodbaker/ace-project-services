@@ -5,14 +5,14 @@ import { registerSchema, RegisterSchema } from "@/lib/schemas/registerSchema";
 import { SecurityRole, User } from "@prisma/client";
 import { auth as clerkAuth, clerkClient } from "@clerk/nextjs/server";
 import { getCurrentUser } from "@/auth";
+import { isAdmin, notAuthorized } from "@/lib/authz";
 
 /**
- * Returns the current app user, provisioning their Prisma row on first login
- * if they arrived via a Clerk invitation. The invitation carries the intended
- * company/role in `publicMetadata`, which Clerk copies onto the user when they
- * accept — so we can create the linked record here without a webhook. Users
- * who signed up without an invitation (no metadata) return null and fall to
- * the admin "Unassigned sign-ups" section.
+ * Returns the current app user, linking them on first login if they were
+ * invited: `inviteUser` pre-creates their row (with company and role), and
+ * here we attach the Clerk id to it by email. Users who signed up without an
+ * invitation have no row, return null, and fall to the admin "Unassigned
+ * sign-ups" section.
  */
 export async function getCurrentUserProvisioned(): Promise<User | null> {
   const existing = await getCurrentUser();
@@ -53,9 +53,9 @@ export async function getPostLoginPath(): Promise<string> {
 }
 
 /**
- * Invite a brand-new user. Clerk emails them; the Clerk user (and, on first
- * login, the linked Prisma row) is created only when they accept and set their
- * own password. The intended company/role ride along in `publicMetadata`.
+ * Invite a brand-new user. Clerk emails them, and we pre-create their Prisma
+ * row (company and role, no Clerk id yet). The Clerk user is created when they
+ * accept and set their own password; first login links the two by email.
  */
 export async function inviteUser({
   email,
@@ -68,6 +68,8 @@ export async function inviteUser({
   companyId: number;
   securityRole: SecurityRole;
 }): Promise<ActionResult<string>> {
+  if (!(await isAdmin())) return notAuthorized;
+
   try {
     const clerk = await clerkClient();
     // Sends the email; throws if the address is already a Clerk user or invite.
@@ -101,6 +103,8 @@ export async function inviteUser({
 export async function saveUser(
   data: RegisterSchema
 ): Promise<ActionResult<User>> {
+  if (!(await isAdmin())) return notAuthorized;
+
   try {
     const validated = registerSchema.safeParse(data);
     if (!validated.success) {
@@ -139,20 +143,9 @@ export async function saveUser(
   }
 }
 
-export async function getUser(): Promise<ActionResult<User>> {
-  try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { status: "error", error: "No session user" };
-    }
-    return { status: "success", data: user };
-  } catch (error) {
-    console.error(error);
-    return { status: "error", error: "Something went wrong" };
-  }
-}
-
 export async function deleteUser(id: number): Promise<ActionResult<string>> {
+  if (!(await isAdmin())) return notAuthorized;
+
   try {
     const existing = await prisma.user.findUnique({ where: { id } });
     if (!existing) {
@@ -190,6 +183,8 @@ type UnlinkedClerkUser = {
  * assign them a company to finish setting them up.
  */
 export async function getUnlinkedClerkUsers(): Promise<UnlinkedClerkUser[]> {
+  if (!(await isAdmin())) return [];
+
   const clerk = await clerkClient();
   const [{ data: clerkUsers }, prismaUsers] = await Promise.all([
     clerk.users.getUserList({ limit: 200 }),

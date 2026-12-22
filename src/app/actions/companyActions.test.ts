@@ -23,9 +23,12 @@ import {
   deleteCompany,
 } from "./companyActions";
 
+const admin = { securityRole: "ADMIN", companyId: 1 };
+
 beforeEach(() => vi.clearAllMocks());
 
 describe("getCompanies", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   it("excludes the internal ACE company", async () => {
     mockPrisma.companyAccount.findMany.mockResolvedValue([{ id: 2, name: "Acme" }]);
 
@@ -39,6 +42,7 @@ describe("getCompanies", () => {
 });
 
 describe("deleteCompany", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   it("deletes the company by id", async () => {
     mockPrisma.companyAccount.delete.mockResolvedValue({});
     const res = await deleteCompany({ id: 5 } as never);
@@ -76,10 +80,10 @@ describe("getCompany", () => {
 });
 
 describe("saveCompany", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   it("creates a new company when id is 0", async () => {
     const res = await saveCompany(
       { id: 0, name: "X", companyCode: "X", powerBiUrl: null } as never,
-      [],
       []
     );
     expect(res.status).toBe("success");
@@ -90,11 +94,43 @@ describe("saveCompany", () => {
   it("updates an existing company when id is non-zero", async () => {
     const res = await saveCompany(
       { id: 5, name: "X", companyCode: "X", powerBiUrl: null } as never,
-      [],
       []
     );
     expect(res.status).toBe("success");
     expect(mockPrisma.companyAccount.update).toHaveBeenCalled();
     expect(mockPrisma.companyAccount.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin-only company actions", () => {
+  beforeEach(() =>
+    mockGetCurrentUser.mockResolvedValue({ securityRole: "USER", companyId: 21 })
+  );
+
+  it("refuses non-admins", async () => {
+    const company = { id: 5, name: "X", companyCode: "X", powerBiUrl: null } as never;
+    expect(await saveCompany(company, [])).toEqual({ status: "error", error: "Not authorized" });
+    expect(await deleteCompany(company)).toEqual({ status: "error", error: "Not authorized" });
+    expect(await getCompanies()).toEqual([]);
+    expect(mockPrisma.companyAccount.update).not.toHaveBeenCalled();
+    expect(mockPrisma.companyAccount.delete).not.toHaveBeenCalled();
+    expect(mockPrisma.companyAccount.findMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps the company's projects when saving", async () => {
+    mockGetCurrentUser.mockResolvedValue(admin);
+    await saveCompany(
+      { id: 5, name: "X", companyCode: "X", powerBiUrl: null } as never,
+      [{ id: 3 }, { id: 4 }] as never
+    );
+    expect(mockPrisma.companyAccount.update).toHaveBeenCalledWith({
+      where: { id: 5 },
+      data: {
+        name: "X",
+        companyCode: "X",
+        powerBiUrl: null,
+        projects: { set: [{ id: 3 }, { id: 4 }] },
+      },
+    });
   });
 });

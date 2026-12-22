@@ -24,17 +24,15 @@ import DeleteConfirmationModal from "@/components/DeleteConfirmationModal";
 import { deleteCompany, saveCompany } from "@/app/actions/companyActions";
 import CompanyTable from "./CompanyTable";
 import { emptyCompany } from "@/lib/schemas/defaultModels";
-import { Company, Role } from "@/lib/types";
+import { Company } from "@/lib/types";
 
 type Props = {
   companies: Company[];
-  roles: Role[];
   projects: Project[];
 };
 
 export default function Companies({
   companies: initialCompanies,
-  roles,
   projects,
 }: Props) {
   const { isOpen, onOpen, onOpenChange } = useDisclosure();
@@ -46,7 +44,6 @@ export default function Companies({
 
   const [companies, setCompanies] = useState(initialCompanies);
   const [selectedCompany, setSelectedCompany] = useState<Company>(emptyCompany);
-  const [selectedRoles, setSelectedRoles] = useState<Role[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<Project[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -65,18 +62,16 @@ export default function Companies({
     setSelectedCompany(newCompany);
   };
 
-  const handleProjectChange = (projectIds: string) => {
-    const parsedIds = projectIds.split(",").map((p) => parseInt(p));
-    const newProjects = projects.filter((p) => parsedIds.includes(p.id));
+  const handleProjectChange = (projectIds: number[]) => {
+    const newProjects = projects.filter((p) => projectIds.includes(p.id));
     setSelectedProjects(newProjects);
   };
 
   const onSaveCompany = async () => {
     setIsSaving(true);
-    const company = { ...selectedCompany };
-    const roles = [...selectedRoles];
     const projects = [...selectedProjects];
-    const result = await saveCompany(company, roles, projects);
+    const company = { ...selectedCompany, projects };
+    const result = await saveCompany(company, projects);
     setIsSaving(false);
     const newCompanies =
       company.id === 0
@@ -114,42 +109,15 @@ export default function Companies({
 
   const onClickEditCompany = async (company: Company) => {
     setSelectedCompany(company);
-    setSelectedRoles(company.roles);
+    // Load the company's current projects; otherwise saving would `set` an
+    // empty list and silently unassign every project.
+    setSelectedProjects(company.projects ?? []);
     onOpen();
   };
 
   const onClickDeleteCompany = (company: Company) => {
     setSelectedCompany(company);
     onDeleteOpen();
-  };
-
-  const onToggleRole = (e: any) => {
-    const rolesSelected = [...selectedRoles];
-    const selectedRole = roles.find((r) => r.code === e.target.value);
-    if (selectedRole) {
-      let newRoles = [...selectedRoles];
-      if (
-        selectedRole &&
-        rolesSelected.filter((r) => r.id === selectedRole.id).length > 0
-      ) {
-        newRoles = rolesSelected.filter((r) => r.id !== selectedRole.id);
-      } else {
-        newRoles = [...rolesSelected, selectedRole];
-      }
-
-      let newCompany = { ...selectedCompany, roles: newRoles };
-
-      const newCompanies = companies.map((c) => {
-        if (c.id === newCompany.id) {
-          return newCompany;
-        }
-        return c;
-      });
-
-      setSelectedRoles(newRoles);
-      setSelectedCompany(newCompany);
-      setCompanies(newCompanies);
-    }
   };
 
   return (
@@ -164,6 +132,7 @@ export default function Companies({
               type="button"
               onPress={() => {
                 setSelectedCompany(emptyCompany);
+                setSelectedProjects([]);
                 onOpen();
               }}
             >
@@ -207,8 +176,9 @@ export default function Companies({
                     onChange={(e) => handleCodeChange(e.target.value)}
                   />
                   <Input
-                    label="Power BI Report URL"
+                    label="Company Overview Report URL (optional)"
                     placeholder="https://app.powerbi.com/view?r=..."
+                    description="Project reports are set on the Projects page."
                     variant="bordered"
                     value={selectedCompany.powerBiUrl ?? ""}
                     onChange={(e) => handlePowerBiUrlChange(e.target.value)}
@@ -228,13 +198,13 @@ export default function Companies({
                     placeholder="Select Projects"
                     variant="bordered"
                     selectionMode="multiple"
-                    onChange={(e) => handleProjectChange(e.target.value)}
-                    defaultSelectedKeys={selectedCompany.projects.map(
-                      (p: Project) => `${p.id}`
-                    )}
+                    selectedKeys={selectedProjects.map((p: Project) => `${p.id}`)}
+                    onSelectionChange={(keys) =>
+                      handleProjectChange(Array.from(keys).map(Number))
+                    }
                   >
                     {projects.map((project) => (
-                      <SelectItem key={project.id}>{project.name}</SelectItem>
+                      <SelectItem key={`${project.id}`}>{project.name}</SelectItem>
                     ))}
                   </Select>
                 </ModalBody>

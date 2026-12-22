@@ -47,6 +47,8 @@ import {
   getUnlinkedClerkUsers,
 } from "./userActions";
 
+const admin = { id: 1, securityRole: "ADMIN" };
+
 beforeEach(() => vi.clearAllMocks());
 
 describe("getPostLoginPath", () => {
@@ -117,6 +119,7 @@ describe("getCurrentUserProvisioned", () => {
 });
 
 describe("inviteUser", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   it("sends a Clerk invitation and pre-creates the (unlinked) app record", async () => {
     mockInvitations.createInvitation.mockResolvedValue({ id: "inv_1" });
     mockPrisma.user.upsert.mockResolvedValue({ id: 9 });
@@ -158,6 +161,7 @@ describe("inviteUser", () => {
 });
 
 describe("saveUser", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   const base = { id: 0, name: "Jordan", email: "jordan@example.com", companyId: 21 };
 
   it("links an existing Clerk identity", async () => {
@@ -203,6 +207,7 @@ describe("saveUser", () => {
 });
 
 describe("deleteUser", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   it("deletes the Prisma row then the linked Clerk user", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: 6, clerkId: "user_1" });
     mockPrisma.user.delete.mockResolvedValue({ id: 6 });
@@ -229,6 +234,7 @@ describe("deleteUser", () => {
 });
 
 describe("getUnlinkedClerkUsers", () => {
+  beforeEach(() => mockGetCurrentUser.mockResolvedValue(admin));
   it("returns only Clerk users with no matching Prisma clerkId", async () => {
     mockUsers.getUserList.mockResolvedValue({
       data: [
@@ -255,5 +261,31 @@ describe("getUnlinkedClerkUsers", () => {
     expect(res).toEqual([
       { clerkId: "user_2", name: "Orphan", email: "orphan@example.com" },
     ]);
+  });
+});
+
+describe("admin-only actions", () => {
+  beforeEach(() =>
+    mockGetCurrentUser.mockResolvedValue({ id: 2, securityRole: "USER" })
+  );
+
+  it("refuses non-admins without touching Clerk or the database", async () => {
+    const invite = await inviteUser({
+      email: "x@example.com",
+      name: "X",
+      companyId: 1,
+      securityRole: "ADMIN" as never,
+    });
+    const save = await saveUser({ id: 2, name: "Me", email: "me@example.com", companyId: 1, securityRole: "ADMIN" } as never);
+    const del = await deleteUser(6);
+
+    for (const res of [invite, save, del]) {
+      expect(res).toEqual({ status: "error", error: "Not authorized" });
+    }
+    expect(await getUnlinkedClerkUsers()).toEqual([]);
+    expect(mockInvitations.createInvitation).not.toHaveBeenCalled();
+    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.delete).not.toHaveBeenCalled();
+    expect(mockUsers.getUserList).not.toHaveBeenCalled();
   });
 });

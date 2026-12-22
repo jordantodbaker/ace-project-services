@@ -1,15 +1,12 @@
-import {
-  CompanyAccount,
-  Project,
-  RoleCategory,
-  SecurityRole,
-  User,
-} from "@prisma/client";
-import { Role, Company } from "../types";
+import { Project, SecurityRole, User } from "@prisma/client";
+import { Company } from "../types";
 
-
-
-export const emptyProject = { id: 0, name: "", code: "" } as Project;
+export const emptyProject = {
+  id: 0,
+  name: "",
+  code: "",
+  powerBiUrl: null,
+} as Project;
 
 export const emptyUser = {
   id: 0,
@@ -20,27 +17,10 @@ export const emptyUser = {
   hasTakenWFPTour: false,
 } as User;
 
-export const emptyRoleCategory = {
-  id: 0,
-  name: "",
-  description: "",
-  isDirect: true,
-} as RoleCategory;
-
-export const emptyRole = {
-  id: 0,
-  code: "",
-  name: "",
-  description: "",
-  categoryId: 0,
-  category: emptyRoleCategory,
-} as Role;
-
 export const emptyCompany = {
   id: 0,
   name: "",
   companyCode: "",
   powerBiUrl: null,
-  roles: [emptyRole],
   projects: [],
 } as Company;

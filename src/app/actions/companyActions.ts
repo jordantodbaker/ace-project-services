@@ -2,17 +2,18 @@
 
 import { getCurrentUser } from "@/auth";
 import { prisma } from "@/lib/prisma";
-import { CompanyAccount, Prisma, Project, Role } from "@prisma/client";
+import { isAdmin, notAuthorized } from "@/lib/authz";
+import { CompanyAccount, Prisma, Project } from "@prisma/client";
 
-// Shared shape for company reads: roles (ordered, with their category) and
-// projects. `workforcePlans`/`headcounts` were intentionally dropped — they
-// were eagerly loaded on every admin navigation and never read.
+// Shared shape for company reads. Roles, `workforcePlans` and `headcounts`
+// were intentionally dropped — nothing in the app reads them.
 const companyInclude = {
-  roles: { orderBy: { categoryId: "asc" }, include: { category: true } },
   projects: true,
 } satisfies Prisma.CompanyAccountInclude;
 
 export async function getCompanies() {
+  if (!(await isAdmin())) return [];
+
   return await prisma.companyAccount.findMany({
     where: { companyCode: { not: "ACE" } },
     include: companyInclude,
@@ -36,6 +37,8 @@ export async function getCompany() {
 }
 
 export async function getCompaniesWithUsers() {
+  if (!(await isAdmin())) return [];
+
   const companies = await prisma.companyAccount.findMany({
     include: { users: true },
   });
@@ -43,51 +46,45 @@ export async function getCompaniesWithUsers() {
   return companies.filter((c) => !!c);
 }
 
-export async function saveCompany(
-  company: CompanyAccount,
-  roles: Role[],
-  projects: Project[]
-) {
+export async function saveCompany(company: CompanyAccount, projects: Project[]) {
+  if (!(await isAdmin())) return notAuthorized;
+
   try {
     const data = {
       name: company.name,
       companyCode: company.companyCode,
       powerBiUrl: company.powerBiUrl,
-      roles: {
-        connect: roles.map((r) => ({ id: r.id })),
-      },
-      projects: {
-        connect: projects.map((p) => ({ id: p.id })),
-      },
     };
+    const projectIds = projects.map((p) => ({ id: p.id }));
+
     if (company.id === 0) {
       await prisma.companyAccount.create({
-        data: data,
+        data: { ...data, projects: { connect: projectIds } },
       });
     } else {
       await prisma.companyAccount.update({
         where: { id: company.id },
-        data: {
-          ...data,
-          roles: { set: roles.map((r) => ({ id: r.id })) },
-          projects: { set: projects.map((p) => ({ id: p.id })) },
-        },
+        data: { ...data, projects: { set: projectIds } },
       });
     }
     return { status: "success", data: "Company Saved" };
   } catch (error) {
+    console.error(error);
     return { status: "error", error: "Something went wrong" };
   }
 }
 
 export async function deleteCompany(company: CompanyAccount) {
+  if (!(await isAdmin())) return notAuthorized;
+
   try {
     await prisma.companyAccount.delete({ where: { id: company.id } });
     return { status: "success", data: "Company Delete" };
   } catch (error) {
+    console.error(error);
     return {
       status: "error",
-      error: "Save failed. Are there existing narratives with this type?",
+      error: "Delete failed. Does this company still have users or records?",
     };
   }
 }

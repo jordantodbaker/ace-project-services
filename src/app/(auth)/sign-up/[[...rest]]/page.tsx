@@ -4,7 +4,7 @@ import React from "react";
 
 // Accepts Clerk invitation links (the `__clerk_ticket`): the invited user
 // sets their own password here, then lands on /post-login where their app
-// record is provisioned from the invitation metadata.
+// pre-created app record is linked to them by email.
 export default function SignUpPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-8 bg-primary-50 p-6">

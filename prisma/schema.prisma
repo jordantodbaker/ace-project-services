@@ -71,7 +71,8 @@ model Project {
   id                   Int                   @id @default(autoincrement())
   name                 String
   code                 String                @unique // Remove @unique after legacy ?
-  companyAccounts      CompanyAccount[] //@relation(fields: [companyId], references: [id])
+  powerBiUrl           String?
+  companyAccounts     CompanyAccount[] //@relation(fields: [companyId], references: [id])
   workforcePlans       WorkforcePlan[]
   workforcePlansLegacy WorkforcePlanLegacy[]
 }
