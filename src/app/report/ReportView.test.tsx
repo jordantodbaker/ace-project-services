@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+const { mockPush } = vi.hoisted(() => ({ mockPush: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: mockPush }) }));
+
 import ReportView from "./ReportView";
 
 const reports = [
@@ -67,5 +71,63 @@ describe("ReportView", () => {
       "href",
       "/report?project=overview"
     );
+  });
+});
+
+describe("ReportView (admin)", () => {
+  const companies = [
+    { id: 4, name: "Grand Sierra" },
+    { id: 5, name: "Haskell" },
+  ];
+
+  it("lets admins switch company", () => {
+    render(
+      <ReportView
+        reports={reports}
+        selectedKey="overview"
+        companyName="Haskell"
+        companies={companies}
+        companyId={5}
+      />
+    );
+
+    const picker = screen.getByRole("combobox", { name: "Company" });
+    expect(picker).toHaveValue("5");
+    fireEvent.change(picker, { target: { value: "4" } });
+    expect(mockPush).toHaveBeenCalledWith("/report?company=4");
+  });
+
+  it("keeps the company in the project links", () => {
+    render(
+      <ReportView
+        reports={reports}
+        selectedKey="overview"
+        companyName="Haskell"
+        companies={companies}
+        companyId={5}
+      />
+    );
+
+    expect(screen.getByRole("link", { name: "North Tower" })).toHaveAttribute(
+      "href",
+      "/report?company=5&project=7"
+    );
+  });
+
+  it("keeps the picker when the company has nothing to show", () => {
+    render(
+      <ReportView
+        reports={[]}
+        selectedKey={null}
+        companyName="Grand Sierra"
+        companies={companies}
+        companyId={4}
+      />
+    );
+
+    expect(screen.getByRole("combobox", { name: "Company" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/grand sierra has no reports or projects set up yet/i)
+    ).toBeInTheDocument();
   });
 });

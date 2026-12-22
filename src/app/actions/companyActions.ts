@@ -17,6 +17,7 @@ export async function getCompanies() {
   return await prisma.companyAccount.findMany({
     where: { companyCode: { not: "ACE" } },
     include: companyInclude,
+    orderBy: { name: "asc" },
   });
 }
 
